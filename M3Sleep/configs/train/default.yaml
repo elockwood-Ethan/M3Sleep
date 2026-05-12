@@ -1,0 +1,12 @@
+device: auto
+teacher_epochs: 2
+student_epochs: 2
+learning_rate: 0.001
+weight_decay: 0.0001
+modality_dropout_p: 0.2
+temperature: 2.0
+alpha_aux: 0.5
+alpha_align: 0.1
+alpha_logit: 0.7
+alpha_feature: 0.3
+print_every: 10

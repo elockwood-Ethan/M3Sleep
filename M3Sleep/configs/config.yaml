@@ -1,0 +1,10 @@
+seed: 42
+
+data:
+  config_path: configs/data/sleepedf78.yaml
+
+model:
+  config_path: configs/model/teacher_student.yaml
+
+train:
+  config_path: configs/train/default.yaml

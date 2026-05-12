@@ -1,0 +1,17 @@
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.DS_Store
+
+.venv/
+venv/
+env/
+
+data/
+outputs/
+checkpoints/
+wandb/
+lightning_logs/
+
+*.log

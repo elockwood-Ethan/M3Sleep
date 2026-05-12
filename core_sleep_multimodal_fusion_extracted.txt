@@ -1,0 +1,1020 @@
+arXiv:2304.06485v1  [eess.SP]  27 Mar 2023
+IEEE TRANSACTIONS 2023 1
+CoRe-Sleep: A Multimodal Fusion Framework
+for Time Series Robust to Imperfect Modalities.
+Konstantinos Kontras, Christos Chatzichristos, Huy Phan,
+Johan Suykens and Maarten De Vos
+Abstract — Sleep abnormalities can have severe health
+consequences. Automated sleep staging, i.e. labelling the
+sequence of sleep stages from the patient’s physiological
+recordings, could simplify the diagnostic process. Previous
+work on automated sleep staging has achieved great re-
+sults, mainly relying on the EEG signal. However, often mul-
+tiple sources of information are available beyond EEG. This
+can be particularly beneﬁcial when the EEG recordings are
+noisy or even missing completely. In this paper, we propose
+CoRe-Sleep, a Coordinated Representation multimodal fu-
+sion network that is particularly focused on improving the
+robustness of signal analysis on imperfect data. We demon-
+strate how appropriately handling multimodal information
+can be the key to achieving such robustness. CoRe-Sleep
+tolerates noisy or missing modalities segments, allowing
+training on incomplete data. Additionally, it shows state- of-
+the-art performance when testing on both multimodal and
+unimodal data using a single model on SHHS-1, the largest
+publicly available study that includes sleep stage labels.
+The results indicate that training the model on multimodal
+data does positively inﬂuence performance when tested on
+unimodal data. This work aims at bridging the gap between
+automated analysis tools and their clinical utility.
+Index Terms — Sleep Staging, Multimodal Fusion, Imper-
+fect Modalities, Incomplete Data
+I. I NTRODUCTION
+S
+LEEP is vital for our well-being. It has been linked to
+various brain and mental health diseases [1], particularly
+in the elderly population [2]. Sleep studies typically invo lve
+recording patients’ sleep using various sensors in a clinic al
+setting. These sensors measure various physiological sig-
+nals, such as Electroencephalogram (EEG), Electrocardiog ram
+(ECG), Electrooculogram (EOG), Electromyogram (EMG)
+and respiration.
+During the analysis of the patient’s sleep, a sleep stage lab el
+is given to every 30 seconds for the duration of the recording .
+The American Academy of Sleep Medicine (AASM) scoring
+This project has received funding from the Flemish Governme nt (AI
+Research Program) and from the FWO ( ’Artiﬁcial Intelligenc e (AI) for
+data-driven personalised medicine’, G0C9623N and ’Deep, p ersonal-
+ized epileptic seizure detection’, G0D8321N ) and Leuven.A I Institute.
+K. Kontras, C. Chatzichristos, J. Suykens and M. De Vos are
+with the Stadius group in the Department of Electrical Engin eering
+at KU Leuven University , 3000 Leuven, Belgium. M. De Vos is
+also with the Department of Development and Regeneration,
+KU Leuven University (e-mail: konstantinos.kontras@kule uven.be;
+christos.chatzichristos@kuleuven.be; johan.suykens@k uleuven.be;
+maarten.devos@kuleuven.be).
+H. Phan is with Amazon Alexa, Cambridge, USA (e-mail:
+huypq@amazon.co.uk).
+standard [3] recommends assigning the following labels for
+adult sleep: Wake, Rapid Eye Movement (REM) and the three
+sleep phases N1, N2, and N3 related to lighter and deeper
+sleep. Extracting such a sequence of sleep labels (which is
+called the hypnogram) is time-consuming for experts, hence
+research focuses on automating it.
+Previous research on automating sleep staging has primaril y
+focused on using a single modality, EEG. Initial approaches
+used handcrafted features [4]–[7], based on prior knowledg e
+about the characteristics of EEG. Recent methods employ Neu -
+ral Networks (NNs) to automatically extract these features , for
+example with Convolutional NNs (CNN) [8]–[10], Recurrent
+NNs (RNN) [11], [12], Transformers (TF) [10], [13]–[16] and
+more [17], [18].
+Efforts have been made to exploit the use of multimodal
+input for sleep staging. Multimodal data, obtained from dif -
+ferent sources, offer interrelated observations of the und erlying
+phenomenon. They potentially contain complementary infor -
+mation for the identiﬁcation of the underlying data distrib ution
+[19], [20]. Concatenating EEG, EOG, and EMG signals as
+model input, instead of EEG alone, has been shown to slightly
+improve performance in previous studies [11], [12]. Howeve r,
+there has been limited research on how to optimize the
+available multimodal input. It remains crucial how differe nt
+combining methods (fusion approaches) could improve resul ts.
+Multimodal information can be beneﬁcial for sleep staging.
+While exploiting multimodal input might only marginally
+outperform the best single modality (i.e. the EEG), it might
+enhance the robustness of the system when this single modali ty
+fails. For example, when EEG is noisy or missing, multimodal
+processing can lead to more accurate results than relying on
+EEG alone.
+Missing and noisy data have been handled with imputation
+and denoising strategies respectively. Imputing missing v al-
+ues has been widely explored in statistics either for a few
+missing values [21], [22] or for higher dimensional data [23 ]–
+[29]. Recently, imputation has been achieved by masking the
+missing data with a learnable embedding [30], [31], allowin g
+the network to interpolate the values based on the remaining
+input. In the case of noisy samples, data are retained but the re
+might be ambiguity about the amount of useful information
+they contain. Previous approaches facing noisy EEG include
+either an explicit [32]–[34] EEG-tailored denoising pre-p hase
+or a more generic implicit one [35]. We will demonstrate here
+that multimodality can face both missing and noisy modality
+issues in an elegant way.
+
+2 IEEE TRANSACTIONS 2023
+Multimodal models can fuse the multiple input data in
+various ways. Fusing data at the input-level, by projecting
+it onto a new dimensional space, is called Early fusion
+[36]. This has been the most common approach in previous
+sleep staging research. Such casting on a new space can
+be challenging especially if modalities differ signiﬁcant ly in
+dimensionality and sampling rate [19]. Fusing on the decisi on-
+level by an ensemble of single-modality networks has been
+a more straightforward designing approach [37], however, i t
+reduces the multimodal collaboration. Such approaches are
+called Late fusion. Intermediate solutions include fusing the
+modalities before the classiﬁer, referred to as Mid-Late fu sion
+[38]. Despite being simplistic, this distinction based on t he
+point of multimodal fusion seems to apply to the vast majorit y
+of multimodal architectures.
+A further distinction of Late/Mid-Late models is whether
+they include the communication among the modality-speciﬁc
+parts of networks and the various ways that have been used for
+such communication. CoRe-Sleep, the multimodal network in -
+troduced in this paper, falls into this category allowing mi d-late
+fusion to have coordinated representations [39]. Most work s
+follow the general framework of aggregating information fr om
+one part of the network and transmitting it in a compressed
+form to the others. This can be achieved for example with the
+summation of intermediate CNN channels [40], the exchange
+of intermediate representations [41], any of the Squeeze an d
+Excite gates [42] or cross-attention weights [43]–[47]. Th e
+latter approach will also be exploited by CoRe-Sleep.
+Our Contribution
+We propose CoRe-Sleep, a multi-modal model for sleep
+staging. The model is based on a TF backbone encoder
+[48], [49], the coordinated representations multimodal fu -
+sion and is trained with a multi-task objective. CoRe-Sleep ’s
+TF encoder uses an 8-layer of inner-outer block structure
+similar to SleepTransformer. The inner TF block processes
+the features extracted from Short-Time Fourier Transform
+(STFT) within a 30-second window, while the outer TF block
+maps interactions between the aggregated features of sever al
+sequential windows, 21 in this case (10.5 minutes) followin g
+[12], [13]. Four TF blocks are used, one for each of the
+unimodal and multimodal processing of each modality. In
+the multimodal blocks, pairwise cross-attention is added a s
+means of communication between modalities, similar to [45] –
+[47], to ensure the coordination of the modalities. The mode l
+is trained using multiple supervised losses for the unimoda l
+and multimodal predictions, and a self-supervised objecti ve
+for aligning the unimodal representations, following prev ious
+works in vision and text [45], [50].
+The architectural choices and the training objective of
+CoRe-Sleep led to the four beneﬁts emerging:
+• State-of-the-art results when trained and tested with EEG
+and EOG modalities on the largest public dataset, the
+Sleep Heart Health Study (SHHS).
+• Robustness to missing modalities during inference; Im-
+proved performance compared to solely EEG-trained
+models and its own unimodal equivalent when tested with
+only one modality. Training with both modalities beneﬁts
+unimodal testing.
+• Robustness to highly noisy data when it is present in one
+of the modalities.
+• Ability to train even with missing-modality data, i.e.
+allowing for the use of patient recordings that include
+only one modality.
+The rest of the paper is organised as follows. In Section II,
+we present the dataset and the methods used in CoRe-Sleep
+and we introduce the experiments. In Section III, we describ e
+and discuss the results, comparing our method with previous
+state-of-the-art and additional benchmark models. Lastly , we
+conclude the article in Section IV.
+II. D ATA & M ETHODS
+This section presents the architecture of the multimodal
+fusion network CoRe-Sleep and its multi-task objective. We
+begin by providing a brief overview of the largest publicly
+available dataset that is used in all our subsequent experim ents.
+A. Data
+SHHS [51], [52]. Initially intended to determine cardiovas-
+cular and other consequences of sleep-disordered breathin g,
+SHHS consists of two rounds of recordings. We experiment
+with data from the ﬁrst round, recorded between 1995-1998
+(SHHS-1). It contains 5.791 subjects aged from 39 to 90
+and includes several modalities. We will use the EEG (C4-
+A1) sampled at 125Hz, and EOG (L-R) sampled at 50Hz.
+Scoring was completed using the Rechtschaffen and Kales
+(R&K) guideline [53]. Following previous work, we merge
+stages N3 and N4 into the N3 stage, while Movement and
+Unscored labels were discarded.
+To preprocess the data a series of steps have been followed.
+Initially, we load the signals and labels. Following previo us
+works [12], we discard patients’ recordings that do not cont ain
+windows with labels from each of the ﬁve classes. We also
+discard segments from the beginning and the end of the
+recording if the number of wake stage windows is greater than
+the windows of another stage. More speciﬁcally we discard
+#wake− #2nddominant
+2 from each side. EEG and EOG are
+resampled at 100Hz and ﬁltered with a bandpass FIR on [0.3,
+40] Hz and on [0.3, 23] Hz. The signals are transformed with
+STFT using 2-second time bins with 1-second overlap and 256
+points hamming window, resulting in 128-dimension feature s.
+Then we create the 30-second windows without overlap with
+their corresponding label, using the majority policy when m ore
+than one class is presented within the 30-seconds. Finally, we
+split the patients of the dataset using a random split of 70-3 0%
+for the train-test set and from the training we keep 100 patie nt
+recordings for the validation set.
+B. T ransformer Backbone
+The TF backbone is the TF encoder described in [48].
+The encoder is responsible for processing the input sequenc e.
+The TF encoder consists of multiple layers, each with two
+components. The ﬁrst is the multi-head self-attention (SA) ,
+
+K.KONTRAS et al.: CORE-SLEEP 3
+a) CoRe-Sleep General Layout
+ b) Unimodal and Multimodal Encoders
+Fig. 1 : CoRe-Sleep: Coordinated Representation -based multimod al fusion model for Sleep Staging a): The general layout
+of the model is illustrated. Each modality (Electroencepha lography (EEG) and Electroculography (EOG)) is processed b y its
+unimodal encoder to create the corresponding unimodal repr esentations, which are then fed to the multimodal encoder. T he
+multimodal encoders cross-attend with the unimodal repres entation of the other modality, creating the multimodal rep resentation.
+Supervised losses are calculated based on each representat ion (EEG, EOG, and multimodal). The model also uses a self-
+supervised alignment loss between the unimodal representa tions, as in [54]. The dashed lines represent the shared weig ht
+connections of the Feed-Forward (FF) and the Self-Attentio n weights. b): The ﬁgure shows a unimodal and a multimodal
+encoder with their components. The input data has both inner and outer dimensions, which are processed by their respecti ve
+N-layers Transformer (TF) blocks. To summarize the inner se quence, a learnable class embedding [CLS] is utilized. The outputs
+of the inner and outer TF of one modality are used to cross-att end the multimodal representation of the other modality, le ading
+to the coordinated representations.
+which allows different parts of the input sequence to intera ct.
+The second is a fully connected feed-forward (FF) network,
+which applies a non-linear transformation to each position in
+the sequence. Both components have a residual connection an d
+a (post-) layer normalization [55]. A distinctive TF encode r is
+utilized to handle each modality Xm. The equations describing
+this encoder are:
+atth(Xm) = softmax( W K
+h Xm(W Q
+h Xm)⊺
+√dk
+)W V
+h Xm (1)
+SA(Xm) = concat[att1(Xm), .., attH (Xm)]W O (2)
+Zm = layernorm(Xm + SA(Xm)) (3)
+F F(Zm) = max(0, ZmW F
+1 + bF
+1 )W F
+2 + bF
+2 (4)
+output = layernorm(Zm + F F(Zm)) (5)
+Input modality Xm ∈ Rbatch× sequence× f eatures is a batch
+of sequence of features. The weights of the SA component
+have dimensions W K
+h , W Q
+h ∈ Rdmodel× dk, W V
+h ∈ Rdmodel× du,
+W O ∈ RHdu× dmodel and dmodel = 128 , H = 8 , dk = 16 ,
+du = 128 . The SA allows for measuring pairwise similarity
+between all the feature vectors in the sequence, re-weighti ng
+them to favour those with greater similarity. The utilizati on of
+multi-head facilitates the extraction of numerous interac tions
+among different parts of the sequence. For the FF a two-layer
+multi-layer perception (MLP) with the Rectiﬁed Linear Unit
+(ReLU) [56] as activation function has been used, with weigh ts
+W F
+1 ∈ Rdmodel, W F
+2 ∈ Rdf f × dmodel, biases bF
+1 ∈ Rdf f , bF
+2 ∈
+Rdmodel and dimensionality df f = 1024 . The point-wise FF
+is responsible to process each feature vector of the sequenc e
+independently of the others.
+C. CoRe-Sleep Architecture
+CoRe-Sleep’s architecture utilizes the TF backbone and the
+multimodal fusion of coordinated representations. Initia lly, we
+describe the encoder for a single modality and subsequently ,
+we proceed with the multimodal part of the network.
+In CoRe-Sleep architecture, the inner-outer framework de-
+scribed in Section I is used, similar to [9], [12], [13]. Each
+modality has its own unimodal encoder which is an 8-layer TF
+encoder. The ﬁrst 4-layers are processing the inner sequenc e,
+ﬁnding the interactions between the features extracted fro m
+STFT within the 30-second windows. Afterwards, the inner
+
+4 IEEE TRANSACTIONS 2023
+sequence features are aggregated. The last 4-layers of the T F
+encoder process the outer sequence, the interactions betwe en
+these aggregated features of neighbouring windows. We allo w
+for maximum 21 sequential windows, following [12], [13],
+but recent works indicate that even greater numbers could be
+beneﬁcial [57]. The Inner-Outer scheme is visualised in Fig ure
+1b).
+CoRe-Sleep’s unimodal encoder is similar to SleepTrans-
+former [13] with two modiﬁcations:
+1) It uses a learnable embedding, for the class [CLS], for
+aggregating inner-sequence features instead of a separate
+attention module. This allows more interaction via multi-
+head attention and multi-layer aggregation.
+2) It uses learnable relative positional embeddings [58]
+instead of absolute sinusoidal ones. These allow the
+model to learn dependencies between positions in the
+feature sequence and are more efﬁcient because they are
+incorporated into the attention mechanism.
+These changes result in a small improvement. The unimodal
+encoder’s output is utilized by a predictor and together the y
+form the unimodal equivalent network, which is discussed in
+later sections.
+To achieve multimodal fusion, we exploit coordinated rep-
+resentations. Coordinated representation is a mid-late fu sion
+scheme, where each modality has a separate network stream,
+with established communication between them. We ﬁrst cal-
+culate the inner and outer sequence feature representation s of
+each modality with the modality-speciﬁc unimodal encoders ,
+described above. We feed then each modality’s inner and
+outer representation to the corresponding multimodal enco der
+branches of the other modality, Figure 1a). The weights
+of SA and FF are shared among the multimodal and the
+unimodal encoders of each modality. The multimodal encoder s
+have the same structure as the unimodal encoders with an
+additional cross-attention (CA) component to let one modal ity
+affect the representation of the other, similar to [44]–[48 ].
+The CA component allows the pairwise similarities between
+the sequence steps of the two modalities X1, X2 to affect
+the importance by re-weighting one of them. The equations
+describing the CA component are:
+c-atth(X1|X2) = softmax( W K
+h X1(W Q
+h X2)⊺
+√ dk
+)W V
+h X1 (6)
+CA(X1|X2) = concat[c-att1(X1|X2), .., c-attH (X1|X2)]W O (7)
+The matrices W K
+h , W Q
+h , W V
+h , W O have the same dimen-
+sionality as in the TF encoder described in II-B, without bei ng
+the same set of parameters. The CA component is placed
+between the SA and the FF block of each layer. Multiple
+sequential CAs can be used to extend CoRe-Sleep on more
+than two input modalities. The output of each multimodal
+encoder, which is dedicated to one modality, can be consider ed
+the representation of the corresponding modality grounded on
+(inﬂuenced by) the remaining modalities. The ﬁnal represen -
+tation based on all modalities is a summation of the differen t
+grounded multimodal representations. Such summation allo ws
+all predictors to have the same number of parameters and
+possibly share them among the predictors of each modality.
+D. T raining Objectives
+The model jointly optimizes three distinct loss functions,
+see Figure 1a). The two of them are supervised Cross-Entropy
+(CE) losses, from the predictions of the unimodal and the
+multimodal network’s output. The third is a self-supervise d
+alignment (AL) loss between the two modalities.
+Alignment Loss (AL) : It exploits the fact that EEG and
+EOG signals are measured at the same time, allowing to cast
+this as a self-supervised task of predicting which 30-secon d
+windows of one modality corresponds to the other modality.
+This is motivated by literature on vision-text integration [45]–
+[47], [54], where images align with captions and the task is t o
+match them. CoRe-Sleep compares each window’s unimodal
+representation with those of other modalities to predict ma tch-
+ing pairs, with each representation being dedicated to a sin gle
+window. We cast the problem as a double classiﬁcation task
+with each modality having to predict its position in the othe r
+one, similar to [54].
+Multi-Supervised Loss (MS) : CoRe-Sleep’s architecture
+creates both unimodal and multimodal representations. MS
+loss is the summation of supervised losses arising from plac ing
+additional predictors to each unimodal representation. It re-
+duces the competing effects of each modality [59] by allowin g
+the worse-performing modality to affect proportionally th e
+total loss. MS loss enforces the network to be able to perform
+well with all modalities present as well as with each modalit y
+separately. In CoRe-Sleep the multiple predictions come at
+minimal computational overhead.
+Given a training set of patients full night recordings, the
+goal is to identify the sleep label y for each 30-second window.
+The patient recordings are segmented in windows to create th e
+dataset X = ({X 1
+1 , ..X1
+M }, .., {X L
+1 , ..XL
+M }) where M denotes
+the number of modalities, in this paper M = 2 and L the total
+number of windows in the dataset. Each X l
+m ∈ RT × D and
+m = 1 , .., M contains the frequency features with resolution
+D = 128 extracted from STFT where a smaller window of
+2 seconds with a 1-second overlap is applied. It results in
+T = 29 feature vectors representing a 30-second window.
+Sequential windows include useful information therefore w e
+preserve such information by processing multiple neighbou r-
+ing windows together. Following the inner-outer framework ,
+we process ﬁrst the within-window features {X l
+1, .., Xl
+M } ∈
+RM× T × D, aggregating information on the output of the inner
+∈ RM× 1× D. Subsequently, we map the interaction between
+neighbouring windows on the outer sequence. To achieve that
+we take sequential windows of the same recording, allowing
+for a maximum of 21 sequential windows following [12], [13].
+Each model f trained in the experiments dedicates a subpart of
+its total parameters θ for each of the modalities m, denoted as
+θm. Each such subpart of the network calculates the unimodal
+predictions used to calculate the MS loss. In conclusion
+following [54], the alignment loss is obtained by summing
+up the CE losses, where the predictions are calculated using
+the outer product of pairwise unimodal representations, an d
+the targets are set to the identity matrix I. Intuitively AL
+tries to predict which window of one modality belongs to the
+other. The target of AL loss is the outer sequence length, so
+
+K.KONTRAS et al.: CORE-SLEEP 5
+the AL loss has a different magnitude than the rest of the
+losses, therefore we include a scaling parameter λA = 0.1. We
+observed model performance is not sensitive to small change s
+on λA; however this still might not be the optimal value.
+The ﬁnal training objective L(X, y/fθ) is a sum of the
+previously mentioned:
+L(X, y|fθ) = CE(fθ(X), y)+MS(X, y|fθ) + AL(X|fθ) (8)
+with M S(X, y|fθ)) =
+M∑
+m=1
+CE (fθm (xi), y) and (9)
+AL(X|fθ)) = λA
+M∑
+m=1
+M∑
+j=1
+m̸=j
+CE(fθm(Xm)fθj (Xj)⊺ , I) (10)
+E. Architecture Benchmarks (Early & Mid-Late Fusion)
+We introduce here two benchmark models which along
+with previous state-of-the-art from literature we compare with
+CoRe-Sleep. These models assist in illustrating the beneﬁt s of
+the multimodal fusion architecture and the training object ives.
+We take two of the uttermost cases, the Early and the Mid-Late
+fusion. As the name suggests, the former fuses multimodal
+input before encoding and the latter trains modality encode rs
+separately and only fuses them before the predictor, see Fig ure
+2.
+Early fusion is a model structure that has no modality-
+speciﬁc processing and data are merged (by concatenation)
+before the model in the data-level. Only preprocessing step s
+are distinctive between the two modalities. The same TF
+blocks are processing both modalities by considering them
+parts of the sequence both in inner and outer parts. That allo ws
+each modality to attend to each other and creates the fonts
+to identify better multimodal interactions. TF distinguis h the
+time relationships with the positional encoding. Similarl y, to
+achieve the discrimination between the two modalities we su m
+another learnable embedding unique for every modality [60] .
+We note that Early fusion requires more than one forward
+pass to obtain the unimodal representations, hence reducin g
+the inference speed.
+Mid-Late fusion is the architecture where each modality
+has its own unimodal encoder which produces the unimodal
+representations and by just summing them up we get the mul-
+timodal as well. Calculating both the unimodal and alignmen t
+losses comes straightforward since modalities are disenta n-
+gled. We deﬁne Mid-Late fusion as the model architecture
+without these additional losses. Finally, both unimodal an d
+multimodal predictions can be acquired with a single forwar d
+pass.
+On top of these benchmark models, we deﬁne CoRe, the
+model with the same architecture as CoRe-Sleep but trained
+without the additional training objectives MS and AL. CoRe
+follows the Mid-Late model of creating a separate encoder fo r
+each modality but with established communication between
+them. CoRe, Early and Mid-Late models have the same TF
+backbone and inner-outer logic in each of their blocks. In
+all models, the ﬁnal multimodal representation is created
+by summing the two unimodal representations. A learnable
+a) Mid-Late Fusion b) Early Fusion
+Fig. 2: a) Mid-Late fusion scheme (MS + AL): Each modality
+has its own encoder and information gets only merged before
+the multimodal predictor. The Mid-Late model refers to the
+model trained solely on the Multimodal loss, while the model s
+incorporating MS and AL are explicitly identiﬁed. Similar
+to CoRe-Sleep, this Mid-Late fusion scheme can derive both
+unimodal and multimodal predictions in a single forward pas s.
+b) Early fusion scheme (MS + AL): In the Early model,
+both EEG and EOG embeddings are processed by a shared
+encoder to calculate the multimodal loss. The Early model is
+deﬁned again without the MS and AL losses. Unlike the Mid-
+Late scheme, the Early model requires two forward passes to
+compute the unimodal representations.
+class embedding [CLS] is utilised to aggregate inner-sequence
+information, following [49]. Each model is trained on the
+multimodal predictor CE loss and the two additional losses
+(MS and AL) are gradually added to show their beneﬁt.
+F . Implementation
+All our models are implemented in PyTorch [61] and they
+have been trained on a single GPU node. We use Adam [62]
+optimizer with the learning rate and the weight decay being
+1e-4. We train with batch size 16 and outer sequence 21
+[13], resulting in 336 sleep labels per batch. We validate ou r
+models every 400 optimization steps. We also use a cosine
+annealing [63] scheduler with a maximum learning rate of 0.0 3
+and 20k warm-up optimization steps. We consider a model
+converged when it has not been improved in the last 100k
+optimization steps (approximately 9 epochs) and then we app ly
+early stopping.
+Each unimodal and multimodal encoder has an inner and
+outer block of TF, each with 4 layers of post-normalization
+TF. Relative positional embedding [58] is only added to key
+vectors in attention components. Models have 128-dimensio nal
+input, 8 attention heads, 1024-dimensional MLP for FF, and
+2-layer MLP for predictors all with 0.3 dropout probability .
+Weights are shared among the SA and FF parts of the unimodal
+and multimodal encoders.
+G. Experiments
+A series of experiments demonstrate the improvements of
+CoRe-Sleep. The importance of each component is evaluated
+by comparing the performance of Early, Late, and CoRe when
+trained and tested on multimodal (EEG and EOG) input,
+
+6 IEEE TRANSACTIONS 2023
+T ABLE I: The table compares the unimodal and multimodal performanc e of the Core, Early, and Mid-Late architectures on
+the SHHS-1 dataset. Systematically AL and MS losses are adde d until Core-Sleep achieves the best results overall. All mo dels
+are trained on EEG & EOG and tested on EEG (middle), EOG (right ) or both (left). We perform training three times with
+different dataset splits to report variance. Results from t he literature on this dataset are added below the dashed line . Metrics
+used: Accuracy, Cohen’s Kappa, Macro-F1.
+Dataset: SHHS-1 Overall Metrics
+Test Modalities EEG-EOG EEG EOG
+Model Acc κ MF1 Acc κ MF1 Acc κ MF1
+Early 89.1 ±0.0 0.847 ±0.001 81.7 ±0.3 58.0 ±1.4 0.403 ±0.025 42.5 ±1.9 43.6 ±10.3 0.201 ±0.111 29.2 ±8.1
+Mid-Late 89.1 ±0.1 0.848 ±0.002 81.6 ±0.2 85.4 ±0.4 0.797 ±0.006 78.2 ±0.7 75.4 ±2.3 0.639 ±0.039 59.1 ±2.5
+CoRe 89.1 ±0.0 0.847 ±0.001 81.6 ±0.3 64.7 ±8.4 0.458 ±0.139 46.2 ±13.1 28.3 ±13.2 -0.016 ±0.126 11.9 ±6.2
+Early + AL 89.2 ±0.0 0.849 ±0.000 81.9 ±0.2 49.7 ±14.4 0.298 ±0.179 39.4 ±13.8 34.0 ±4.7 0.094 ±0.066 21.6 ±9.1
+Mid-Late + AL 89.2 ±0.1 0.848 ±0.002 81.7 ±0.3 85.7 ±0.3 0.800 ±0.004 78.2 ±0.6 74.8 ±2.3 0.627 ±0.036 57.2 ±3.0
+CoRe + AL 89.3 ±0.2 0.850 ±0.002 81.8 ±0.1 53.7 ±7.5 0.341 ±0.120 39.6 ±11.0 43.9 ±4.1 0.172 ±0.069 23.0 ±3.1
+Early + MS 89.4 ±0.1 0.851 ±0.002 82.1 ±0.3 81.7 ±1.1 0.742 ±0.015 65.8 ±1.0 77.7 ±1.5 0.686 ±0.018 62.4 ±1.2
+Mid-Late + MS 89.2 ±0.1 0.849 ±0.002 81.6 ±0.1 87.7 ±0.2 0.828 ±0.003 80.1 ±0.2 84.9 ±0.2 0.787 ±0.002 74.4 ±0.2
+CoRe + MS 89.4 ±0.1 0.851 ±0.002 82.0 ±0.3 87.9 ±0.2 0.830 ±0.003 80.3 ±0.4 84.9 ±0.1 0.787 ±0.002 74.5 ±0.2
+Early + MS + AL 89.5 ±0.1 0.853 ±0.002 82.3 ±0.2 87.1 ±1.7 0.820 ±0.021 79.7 ±1.6 83.4 ±3.0 0.770 ±0.036 74.0 ±2.3
+Mid-Late + MS + AL 89.3 ±0.1 0.851 ±0.002 81.9 ±0.1 88.0 ±0.2 0.831 ±0.003 80.4 ±0.2 85.2 ±0.1 0.792 ±0.002 75.1 ±0.1
+CoRe-Sleep ( MS + AL ) 89.5 ±0.1 0.853 ±0.002 82.3 ±0.3 88.2 ±0.2 0.834 ±0.003 80.8 ±0.4 85.3 ±0.1 0.792 ±0.001 75.3 ±0.3
+Unimodal Equivalent - - - 87.7 ±0.2 0.828 ±0.003 80.1 ±0.4 85.1 ±0.1 0.790 ±0.001 75.0 ±0.2
+XSleepNet [12] 88.8 0.843 82.0 87.6 0.826 80.7 - - -
+SleePyCo [14] - - - 87.9 0.830 80.7 - - -
+SleepTransformer [13] - - - 87.7 0.828 80.1 - - -
+and gradually AL and MS losses are added. We note that
+CoRe-Sleep is the CoRe architecture with added MS and AL
+losses. Next, we test the models’ performance when one of the
+modalities (EEG or EOG) is missing with the goal to assess
+the robustness of missing modalities. For these experiment s,
+the models do not need to be retrained. Only the unimodal
+equivalent model and the models reported in previous studie s
+are trained and tested using one modality.
+To explore the robustness of the model to noisy modalities, a
+subset of SHHS-1, where one of the modalities is highly noisy ,
+is extracted. Such noisy cases can be identiﬁed by threshold ing
+the difference in STD of EEG and EOG modalities. The STD
+is evaluated on large chunks of 10 minutes to avoid picking
+artefacts. Only the patients that present corruption in ove r
+40% of the recording are kept, to avoid picking patients with
+noise segments at the beginning or end of a recording where
+sensors might not yet be attached or have been detached.
+This subsampling is applied three times, once for each split
+of the dataset with [17, 20, 11] patients having over 40%
+noisy EEG and [10, 4, 3] having over 40% noisy EOG on
+the different spits. Notably, EEG, the dominant modality fo r
+sleep staging, appears to contain more long noisy periods. W e
+test the models on these sets of patients to evaluate robustn ess
+to noisy modalities.
+CoRe-Sleep is capable of also being trained with modality-
+incomplete data. The motivation of this last experiment is t o
+examine the behaviour of the model under such unimodal data
+additions. CoRe-Sleep is trained from scratch with an initi al
+subset of 100 multimodal patients and a variable number of
+unimodal ones (either from EEG, EOG or both). Only on
+the initial 100, are the MS and AL losses calculated. When
+both unimodal modalities are added they don’t belong to the
+same patient. The experiment is repeated three times adding
+gradually patients with EEG, EOG or from both modalities.
+III. R ESULTS & D ISCUSSION
+This section demonstrates the contribution of each compo-
+nent in the multimodal fusion in standard, missing-modalit y
+and noisy scenarios, and analyses the behaviour of our model
+trained on incomplete multimodal data.
+A. Multimodal
+Results on training and testing CoRe-Sleep and the bench-
+mark models (Early and Mid-Late) with multimodal input
+show that optimizing the multimodal fusion leads to outper-
+forming previous state-of-the-art by a small margin, as sho wn
+in the ﬁrst column of Table I. All models, namely Early,
+Mid-Late and Core, performed similarly when no additional
+losses were added. However, adding the AL loss improved
+the performance of Early and Core, which are the models
+that include attention interactions between the two modali ties.
+MS loss contributes consistently to all three models. We
+demonstrate that CoRe-Sleep performs similarly to Early (
+when MS + AL are added), which is the model that allows
+the maximum interactions between modalities.
+B. Missing Modality
+One of the main advantages of CoRe-Sleep is its ability
+to handle missing modalities. In this second experiment, th e
+
+K.KONTRAS et al.: CORE-SLEEP 7
+−100
+0
+100
+(/uni03BCV)EOG&EEGHypnogram  (Classes)
+W
+N1
+N2
+N3
+REM
+0 1 2 3 4
+Hours
+W
+N1
+N2
+N3
+REM
+Uni Equiv EEG Uni Equiv EOG CoR e-Sleep (EEG-EOG) Gr ound T ruth
+Fig. 3: This ﬁgure provides an illustration of a patient from SHHS- 1 whose EEG modality was highly corrupted in the second
+half of the recording. The top section of the ﬁgure displays t he EEG (C4-A1) and EOG (L-R) signals, with a sudden increase
+in the standard deviation of the EEG signal indicating the pr esence of noise. The two rows below show the class prediction s
+(hypnogram) of the unimodal EEG and EOG models, as well as the multimodal EEG-EOG CoRe-Sleep model. Notably, in the
+highly noisy area, the EEG model performed poorly, while the multimodal model remained robust by leveraging the informa tion
+provided by the EOG.
+already trained models are evaluated in scenarios where onl y
+one of the two modalities is present. The second and third
+columns of Table I display the missing modality scenario ex-
+perimental results. Mid-Late fusion performs the best with out
+the additional losses. This is expected, the model which has
+fewer interactions between modalities and each of its encod ers
+is focused on a single modality, to not be affected as much
+absence of one modality.
+We observe how the models behave when extra losses are
+included. Each model shows a distinct response to the additi on
+of AL loss. In Mid-Late it has a small contribution. In CoRe,
+when used without MS, it assists in balancing the performanc e
+between the two modalities. AL in the Early model deteriorat es
+both the performances of EEG and EOG. However, when
+combined with MS, all models exhibit improved performance.
+Meanwhile, MS loss has a consistent effect on all models,
+indicating that each modality has to perform on each own as
+well. All models beneﬁt from MS loss, with more effect on
+CoRe and Early. CoRe-Sleep’s performance exceeds both in
+scenarios of missing EEG or EOG over all the other models.
+It even slightly outperforms its unimodal equivalent and th e
+previous state-of-the-art models that have been trained so lely
+on the present modality.
+The contribution of this experiment is twofold. Firstly, it
+shows that the multimodal fusion and the multi-task objecti ve
+can strengthen the model’s ability to perform inference wit h
+a subset of the modalities given during training. This addit ion
+makes CoRe-Sleep able to overcome issues such as sensor de-
+tachment, device deﬁciency or lack of all recording modalit ies.
+Secondly, the results show that, as CoRe-Sleep multimodal
+training surpasses its unimodal equivalent models both for
+EEG and EOG, unimodal models in general can beneﬁt from
+T ABLE II: Comparison of model performance (Accuracy,
+Cohen’s κ and Macro-F1) on subset of Noisy SHHS-1 Patients
+Dataset: Noisy SHHS-1 Overall Metrics
+Test Modalities EEG-EOG Noisy
+Model Acc κ MF1
+Unimodal Equivalent EEG 56.1 ±0.019 0.351 ±0.029 43.7 ±3.5
+Unimodal Equivalent EOG 80.6 ±2.1 0.722 ±0.03 69.5 ±2.0
+Early 77.9 ±2.9 0.669 ±0.046 68.6 ±4.4
+Mid-Late 81.7 ±0.3 0.702 ±0.007 73.9 ±0.4
+CoRe 79.5 ±1.4 0.706 ±2.1 67.7 ±1.8
+Early + AL 81.1±1.2 0.730±0.017 70.4±1.1
+Mid-Late + AL 82.2±0.7 0.746±0.009 70.2±0.7
+CoRe AL 82.2±0.3 0.745±0.006 71.4±0.5
+Early + MS 81.1±1.0 0.730±0.015 70.2±1.2
+Mid-Late + MS 84.2±0.5 0.774±0.008 73.2±1.0
+CoRe + MS 82.9±1.1 0.754±0.015 71.5±0.9
+Early + MS + AL 83.1 ±0.5 0.758 ±0.007 72.2 ±0.6
+Mid-Late + MS + AL 83.8 ±1.1 0.769 ±0.016 73.0 ±1.5
+CoRe-Sleep 84.0 ±1.2 0.771 ±0.017 73.0 ±0.7
+XSleepNet [12] 75.5 ±2.6 0.641 ±0.04 61.7 ±4.3
+multimodal training.
+C. Noisy Modalities
+A patient in this subset is visualised in Figure 3. After
+almost two and a half hours, the EEG begins to behave irreg-
+ularly, highly likely because the electrode is getting deta ched.
+The predictions of unimodal EEG in that area can be seen
+
+8 IEEE TRANSACTIONS 2023
+0 50100 200 400 600 1000
+Extra Single-Modality Patients
+0.65
+0.70
+0.75
+0.80
+0.85Cohens Kappa
+a) Unimodal EEG and EOG
+0 50100 200 400 600 1000
+Extra Single-Modality Patients
+0.65
+0.70
+0.75
+0.80
+0.85Cohens Kappa
+b) Unimodal EEG
+0 50100 200 400 600 1000
+Extra Single-Modality Patients
+0.65
+0.70
+0.75
+0.80
+0.85Cohens Kappa
+EEG EOG Multimodal
+c) Unimodal EOG
+Fig. 4: CoRe-Sleep was trained using a sub-group of 100 multimodal patients who had both EEG and EOG, as well as some
+unimodal patients who only had EEG or EOG: a) We add patients who provide only EEG, as well as an equal numbe r of
+patients who provide only EOG. We consistently observe an im provement in the performance of both multimodal and unimoda l
+predictors. b) We add patients who provide only EEG. A decrease of EOG predic tor performance is noted. c) We add patients
+who provide only EOG. Consistently here, we notice a decreas e in the performance of the modality that was not provided. Al l
+experiments have been repeated three times with different d ataset splits to obtain the shown variance.
+below in blue. When the recording is noisy, the predictions
+are clearly wrong as continuous Wake is predicted. The CoRe-
+Sleep model is less affected by noise in the EEG data, as it
+adapts its predictions based on information contained in th e
+EOG. Evidently, the predictions of unimodal EOG and CoRe-
+Sleep in the noisy area display great similarities.
+In general, testing on the subset of noisy patients leads to
+decreased performance in all models. However, such imper-
+fect data quality does occur in real life. Table II shows an
+overview of the performance on the noisy subset. Since EEG
+is more often the broken modality in the subset, its unimodal
+equivalent model performs substantially worse than the EOG
+one. Models Early and CoRe underachieve in comparison
+to using EOG only. On the contrary, Mid-Late shows some
+further robustness to noisy cases. The Mid-Late model has
+separate encoders for each modality, allowing one to remain
+uninﬂuenced by the noisy behaviour of the other. It’s the sam e
+property that allows it to do well in the missing modality
+scenario. Adding AL and MS losses beneﬁts all three models.
+Only in the case of Mid-Late, we see some declined behaviour
+when both are added compared with adding only the MS loss.
+CoRe-Sleep manages to perform close to Mid-Late model
+exhibiting robustness in the noisy modality scenario. The
+added value of using multimodal fusion is highlighted since
+the predictions based on noisy modality can be amended by
+the non-noisy ones. Finally, the literature benchmark eval uated
+on multimodal data, XSleepNet, is an early fusion approach
+and clearly underperforms in this subset.
+Evaluating a model solely on carefully screened data that
+exclude any noise or missing modalities, as done in most
+datasets, may not accurately reﬂect the full capabilities o f the
+model. Testing the models on missing or noisy modalities can
+give a further less biased impression of the models’ abiliti es.
+D. T raining with Incomplete Data
+In the last experiment, the ability of CoRe-Sleep to be
+trained with the assistance of large sets of modality-incom plete
+data is examined. In Figure 4, three different training scen arios
+are presented. In each scenario, we train models with a
+different number of training patients. Every model has the
+same 100 multimodal patients from which both MS and
+AL loss are calculated. Furthermore, unimodal patients are
+added gradually, either from both modalities or from solely
+EEG or EOG in Figures 4a), 4b) and 4c) respectively. For
+those additional patients, we calculate only the unimodal l oss
+with respect to the included modality. The generalization
+performance on the test set is measured for each step. In this
+experiment, parameter sharing among predictors facilitat ed
+faster and more stable convergence, particularly in situat ions
+where data was limited in size.
+Three major ﬁndings can be observed:
+1) When the number of additional unimodal patients is
+close to the number of initial multimodal ones (in
+this case 100) then all three predictors increase their
+performance. This can be seen in all three experiments.
+2) Adding the same number of unimodal patients from
+both modalities, without being the same patients, favours
+all three predictors even when adding unimodal ones
+outmatch by far the initial multimodal ones (see Figure
+4a)).
+3) The performance of the other modality deteriorates when
+adding unimodal patients in much larger numbers than
+the initial multimodal ones, as shown in Figures 4b) and
+4c).
+With this experiment, we show that patients’ recordings
+with missing modalities can be included in the training and
+help to improve overall model performance. Adding unimodal
+data should be carefully exploited at a large scale (greater
+magnitudes than multimodal data), especially in cases wher e
+inference should come separately from both modalities. CoR e-
+Sleep can leverage all available data making it more ﬂexible
+for real-world scenarios.
+IV. C ONCLUSION
+We propose CoRe-Sleep, a multimodal model that is able
+to perform inference on incomplete multimodal data and that
+shows robustness to missing modalities. CoRe-Sleep exceed s
+by a small margin previous state-of-the-art results in both
+
+K.KONTRAS et al.: CORE-SLEEP 9
+multimodal and unimodal settings. Trained with a multi-tas k
+loss, it shows robustness in noisy modality scenarios. We
+compare against other architectures to reveal the properti es of
+the Coordinate Representation fusion and the chosen multi-
+task loss. As noisy recordings cannot be avoided in real life ,
+this work could be a signiﬁcant step towards automating slee p
+staging in clinical settings.
+Our study highlights two key insights regarding multi-
+modal machine learning. Firstly, training models with mult iple
+modalities can yield performance improvements, even when
+testing only involves a subset of the modalities. Contrary t o
+common practice, training models on the speciﬁc modalities
+that will be present during testing may not always lead
+to optimal performance. Secondly, our ﬁndings suggest that
+including training data points that lack some of the modalit ies
+can beneﬁt model performance. These insights can inform the
+development of more effective multimodal machine learning
+approaches for a wide range of applications.
+REFERENCES
+[1] A. Brzecka, J. Leszek, G. M. Ashraf, M. Ejma, M. F. ´Avila-Rodriguez,
+N. S. Y arla, V . V . Tarasov, V . N. Chubarev, A. N. Samsonova, G. E.
+Barreto et al. , “Sleep disorders associated with alzheimer’s disease: a
+perspective,” Frontiers in neuroscience, vol. 12, p. 330, 2018.
+[2] A. K. Patel, V . Reddy, and J. F. Araujo, “Physiology, slee p stages,” in
+StatPearls [Internet]. StatPearls Publishing, 2022.
+[3] R. B. Berry, R. Brooks, C. E. Gamaldo, S. M. Harding, C. Mar cus,
+B. V . V aughn et al. , “The aasm manual for the scoring of sleep and
+associated events,” Rules, Terminology and Technical Speciﬁcations,
+Darien, Illinois, American Academy of Sleep Medicine , 2012.
+[4] E. Alickovic and A. Subasi, “Ensemble svm method for auto matic
+sleep stage classiﬁcation,” IEEE Transactions on Instrumentation and
+Measurement, vol. 67, no. 6, pp. 1258–1265, 2018.
+[5] Y . Li, K. M. Wong, and H. de Bruin, “Electroencephalogram signals
+classiﬁcation for sleep-state decision–a riemannian geom etry approach,”
+IET signal processing , vol. 6, no. 4, pp. 288–299, 2012.
+[6] V . Bajaj and R. B. Pachori, “Automatic classiﬁcation of s leep stages
+based on the time-frequency image of eeg signals,” Computer methods
+and programs in biomedicine , vol. 112, no. 3, pp. 320–328, 2013.
+[7] L. Fraiwan, K. Lweesy, N. Khasawneh, H. Wenz, and H. Dickh aus,
+“Automated sleep stage identiﬁcation system based on time– frequency
+analysis of a single eeg channel and random forest classiﬁer ,” Computer
+methods and programs in biomedicine , vol. 108, no. 1, pp. 10–19, 2012.
+[8] O. Tsinalis, P . M. Matthews, Y . Guo, and S. Zafeiriou, “Au tomatic
+sleep stage scoring with single-channel eeg using convolut ional neural
+networks,” arXiv preprint arXiv:1610.01683 , 2016.
+[9] A. Supratak and Y . Guo, “Tinysleepnet: An efﬁcient deep l earning model
+for sleep stage scoring based on raw single-channel eeg,” in 2020 42nd
+Annual International Conference of the IEEE Engineering in Medicine
+& Biology Society (EMBC) , 2020, pp. 641–644.
+[10] A. Supratak, H. Dong, C. Wu, and Y . Guo, “Deepsleepnet: A model for
+automatic sleep stage scoring based on raw single-channel e eg,” IEEE
+Transactions on Neural Systems and Rehabilitation Enginee ring, vol. 25,
+no. 11, pp. 1998–2008, 2017.
+[11] H. Phan, F. Andreotti, N. Cooray, O. Y . Ch´ en, and M. De V os, “Seqsleep-
+net: end-to-end hierarchical recurrent neural network for sequence-
+to-sequence automatic sleep staging,” IEEE Transactions on Neural
+Systems and Rehabilitation Engineering , vol. 27, no. 3, pp. 400–410,
+2019.
+[12] H. Phan, O. Y . Ch´ en, M. C. Tran, P . Koch, A. Mertins, and M . De V os,
+“Xsleepnet: Multi-view sequential model for automatic sle ep staging,”
+IEEE Transactions on Pattern Analysis and Machine Intellig ence, 2021.
+[13] H. Phan, K. Mikkelsen, O. Y . Ch´ en, P . Koch, A. Mertins, and M. De V os,
+“Sleeptransformer: Automatic sleep staging with interpre tability and un-
+certainty quantiﬁcation,” IEEE Transactions on Biomedical Engineering ,
+vol. 69, no. 8, pp. 2456–2467, 2022.
+[14] S. Lee, Y . Y u, S. Back, H. Seo, and K. Lee, “Sleepyco: Auto matic sleep
+scoring with feature pyramid and contrastive learning,” arXiv preprint
+arXiv:2209.09452, 2022.
+[15] J. Pradeepkumar, M. Anandakumar, V . Kugathasan, D. Sun tharalingham,
+S. L. Kappel, A. C. De Silva, and C. U. Edussooriya, “Towards
+interpretable sleep stage classiﬁcation using cross-moda l transformers,”
+arXiv preprint arXiv:2208.06991 , 2022.
+[16] E. Eldele, Z. Chen, C. Liu, M. Wu, C.-K. Kwoh, X. Li, and C. Guan,
+“An attention-based deep learning approach for sleep stage classiﬁcation
+with single-channel eeg,” IEEE Transactions on Neural Systems and
+Rehabilitation Engineering , vol. 29, pp. 809–818, 2021.
+[17] M. Perslev, S. Darkner, L. Kempfner, M. Nikolic, P . J. Je nnum, and
+C. Igel, “U-sleep: resilient high-frequency sleep staging ,” NPJ digital
+medicine, pp. 1–12, 2021.
+[18] Z. Jia, Y . Lin, J. Wang, R. Zhou, X. Ning, Y . He, and Y . Zhao ,
+“Graphsleepnet: Adaptive spatial-temporal graph convolutional networks
+for sleep stage classiﬁcation.” in IJCAI, 2020, pp. 1324–1330.
+[19] D. Ramachandram and G. W. Taylor, “Deep multimodal lear ning:
+A survey on recent advances and trends,” IEEE signal processing
+magazine, vol. 34, no. 6, pp. 96–108, 2017.
+[20] D. Lahat, T. Adali, and C. Jutten, “Multimodal data fusi on: an overview
+of methods, challenges, and prospects,” Proceedings of the IEEE , vol.
+103, no. 9, pp. 1449–1477, 2015.
+[21] S. F. Buck, “A method of estimation of missing values in m ultivariate
+data suitable for use with an electronic computer,” Journal of the Royal
+Statistical Society: Series B (Methodological) , vol. 22, no. 2, pp. 302–
+306, 1960.
+[22] D. B. Rubin, “Multiple imputations in sample surveys-a phenomeno-
+logical bayesian approach to nonresponse,” in Proceedings of the survey
+research methods section of the American Statistical Assoc iation, vol. 1.
+American Statistical Association Alexandria, V A, USA, 197 8, pp. 20–
+34.
+[23] I. R. White, P . Royston, and A. M. Wood, “Multiple imputa tion
+using chained equations: issues and guidance for practice, ” Statistics
+in medicine , vol. 30, no. 4, pp. 377–399, 2011.
+[24] D. J. Stekhoven and P . B¨ uhlmann, “Missforest—non-parametric missing
+value imputation for mixed-type data,” Bioinformatics, vol. 28, no. 1,
+pp. 112–118, 2012.
+[25] B. Bischke, P . Helber, F. Koenig, D. Borth, and A. Dengel , “Overcoming
+missing and incomplete modalities with generative adversa rial networks
+for building footprint segmentation,” in 2018 International Conference
+on Content-Based Multimedia Indexing (CBMI) . IEEE, 2018, pp. 1–6.
+[26] W. Lee, J. Lee, and Y . Kim, “Contextual imputation with m issing
+sequence of eeg signals using generative adversarial netwo rks,” IEEE
+Access, vol. 9, pp. 151 753–151 765, 2021.
+[27] A. Comas, C. Zhang, Z. Feric, O. Camps, and R. Y u, “Learni ng
+disentangled representations of videos with missing data, ” Advances in
+Neural Information Processing Systems , vol. 33, pp. 3625–3635, 2020.
+[28] W. Cao, D. Wang, J. Li, H. Zhou, L. Li, and Y . Li, “Brits: Bi directional
+recurrent imputation for time series,” Advances in neural information
+processing systems, vol. 31, 2018.
+[29] J. Y oon, W. R. Zame, and M. van der Schaar, “Estimating mi ssing data in
+temporal data streams using multi-directional recurrent n eural networks,”
+IEEE Transactions on Biomedical Engineering , vol. 66, no. 5, pp. 1477–
+1490, 2018.
+[30] S. Pachal and A. Achar, “Sequence prediction under miss ing data : An
+rnn approach without imputation,” 2022.
+[31] Y . Shen and M. Gao, “Brain tumor segmentation on mri with missing
+modalities,” in International Conference on Information Processing in
+Medical Imaging . Springer, 2019, pp. 417–428.
+[32] H. Nolan, R. Whelan, and R. B. Reilly, “Faster: fully aut omated
+statistical thresholding for eeg artifact rejection,” Journal of neuroscience
+methods, vol. 192, no. 1, pp. 152–162, 2010.
+[33] N. Bigdely-Shamlo, T. Mullen, C. Kothe, K.-M. Su, and K. A. Robbins,
+“The prep pipeline: standardized preprocessing for large- scale eeg
+analysis,” Frontiers in neuroinformatics, vol. 9, p. 16, 2015.
+[34] M. Jas, D. A. Engemann, Y . Bekhti, F. Raimondo, and A. Gra mfort,
+“Autoreject: Automated artifact rejection for meg and eeg d ata,” Neu-
+roImage, vol. 159, pp. 417–429, 2017.
+[35] H. Banville, S. U. Wood, C. Aimone, D.-A. Engemann, and A . Gramfort,
+“Robust learning from corrupted eeg with dynamic spatial ﬁl tering,”
+NeuroImage, vol. 251, p. 118994, 2022.
+[36] P . Atrey, M. Hossain, A. El Saddik, and M. Kankanhalli, “ Multimodal
+fusion for multimedia analysis: A survey,” Multimedia Syst., vol. 16, pp.
+345–379, 11 2010.
+[37] L. Breiman, “Bagging predictors,” Machine learning, vol. 24, no. 2, pp.
+123–140, 1996.
+[38] C. Chatzichristos, S. V an Eyndhoven, E. Koﬁdis, and S. V an Huffel,
+“Coupled tensor decompositions for data fusion,” in Tensors for data
+processing. Elsevier, 2022, pp. 341–370.
+
+10 IEEE TRANSACTIONS 2023
+[39] T. Baltruˇ saitis, C. Ahuja, and L.-P . Morency, “Multim odal machine
+learning: A survey and taxonomy,” IEEE transactions on pattern anal-
+ysis and machine intelligence , vol. 41, no. 2, pp. 423–443, 2018.
+[40] C. Hazirbas, L. Ma, C. Domokos, and D. Cremers, “Fusenet : Incorporat-
+ing depth into semantic segmentation via fusion-based cnn a rchitecture,”
+in Asian conference on computer vision . Springer, 2016, pp. 213–228.
+[41] Y . Wang, W. Huang, F. Sun, T. Xu, Y . Rong, and J. Huang, “De ep mul-
+timodal fusion by channel exchanging,” Advances in Neural Information
+Processing Systems, vol. 33, pp. 4835–4845, 2020.
+[42] A. Nagrani, S. Y ang, A. Arnab, A. Jansen, C. Schmid, and C . Sun,
+“Attention bottlenecks for multimodal fusion,” Advances in Neural
+Information Processing Systems , vol. 34, pp. 14 200–14 213, 2021.
+[43] J. Lu, J. Y ang, D. Batra, and D. Parikh, “Hierarchical qu estion-image co-
+attention for visual question answering,” Advances in neural information
+processing systems, vol. 29, 2016.
+[44] Y .-H. H. Tsai, S. Bai, P . P . Liang, J. Z. Kolter, L.-P . Mor ency, and
+R. Salakhutdinov, “Multimodal transformer for unaligned m ultimodal
+language sequences,” in Proceedings of the conference. Association for
+Computational Linguistics. Meeting , vol. 2019. NIH Public Access,
+2019, p. 6558.
+[45] J. Li, D. Li, C. Xiong, and S. Hoi, “Blip: Bootstrapping l anguage-image
+pre-training for uniﬁed vision-language understanding an d generation,”
+arXiv preprint arXiv:2201.12086 , 2022.
+[46] J. Li, R. Selvaraju, A. Gotmare, S. Joty, C. Xiong, and S. C. H.
+Hoi, “Align before fuse: Vision and language representatio n learning
+with momentum distillation,” Advances in neural information processing
+systems, vol. 34, pp. 9694–9705, 2021.
+[47] J. Y u, Z. Wang, V . V asudevan, L. Y eung, M. Seyedhosseini, and Y . Wu,
+“Coca: Contrastive captioners are image-text foundation m odels,” arXiv
+preprint arXiv:2205.01917, 2022.
+[48] A. V aswani, N. Shazeer, N. Parmar, J. Uszkoreit, L. Jone s, A. N. Gomez,
+Ł. Kaiser, and I. Polosukhin, “Attention is all you need,” Advances in
+neural information processing systems , vol. 30, 2017.
+[49] J. Devlin, M.-W. Chang, K. Lee, and K. Toutanova, “Bert: Pre-training
+of deep bidirectional transformers for language understan ding,” arXiv
+preprint arXiv:1810.04805, 2018.
+[50] A. Radford, J. W. Kim, T. Xu, G. Brockman, C. McLeavey, an d
+I. Sutskever, “Robust speech recognition via large-scale w eak super-
+vision,” arXiv preprint arXiv:2212.04356 , 2022.
+[51] S. F. Quan, B. V . Howard, C. Iber, J. P . Kiley, F. J. Nieto, G. T. O’Connor,
+D. M. Rapoport, S. Redline, J. Robbins, J. M. Samet et al. , “The sleep
+heart health study: design, rationale, and methods,” Sleep, pp. 1077–
+1085, 1997.
+[52] G.-Q. Zhang, L. Cui, R. Mueller, S. Tao, M. Kim, M. Ruesch man,
+S. Mariani, D. Mobley, and S. Redline, “The national sleep re search
+resource: towards a sleep data commons,” Journal of the American
+Medical Informatics Association , pp. 1351–1358, 2018.
+[53] A. Rechtschaffen, “A manual for standardized terminol ogy, techniques
+and scoring system for sleep stages in human subjects,” Brain informa-
+tion service , 1968.
+[54] A. Radford, J. W. Kim, C. Hallacy, A. Ramesh, G. Goh, S. Ag arwal,
+G. Sastry, A. Askell, P . Mishkin, J. Clark et al. , “Learning transferable
+visual models from natural language supervision,” in International
+Conference on Machine Learning . PMLR, 2021, pp. 8748–8763.
+[55] J. L. Ba, J. R. Kiros, and G. E. Hinton, “Layer normalizat ion,” arXiv
+preprint arXiv:1607.06450, 2016.
+[56] V . Nair and G. E. Hinton, “Rectiﬁed linear units improve restricted boltz-
+mann machines,” in Proceedings of the 27th international conference on
+machine learning (ICML-10) , 2010, pp. 807–814.
+[57] H. Phan, K. P . Lorenzen, E. Heremans, O. Y . Ch´ en, M. C. Tran, P . Koch,
+A. Mertins, M. Baumert, K. Mikkelsen, and M. De V os, “L-seqsl eepnet:
+Whole-cycle long sequence modelling for automatic sleep st aging,”
+2023.
+[58] P . Shaw, J. Uszkoreit, and A. V aswani, “Self-attention with relative
+position representations,” arXiv preprint arXiv:1803.02155 , 2018.
+[59] Y . Huang, J. Lin, C. Zhou, H. Y ang, and L. Huang, “Modalit y compe-
+tition: What makes joint training of multi-modal network fa il in deep
+learning?(provably),” arXiv preprint arXiv:2203.12221 , 2022.
+[60] M. Ma, J. Ren, L. Zhao, D. Testuggine, and X. Peng, “Are mu lti-
+modal transformers robust to missing modality?” in Proceedings of the
+IEEE/CVF Conference on Computer Vision and Pattern Recogni tion,
+2022, pp. 18 177–18 186.
+[61] A. Paszke, S. Gross, S. Chintala, G. Chanan, E. Y ang, Z. D eVito, Z. Lin,
+A. Desmaison, L. Antiga, and A. Lerer, “Automatic different iation in
+pytorch,” in NIPS-W, 2017.
+[62] D. P . Kingma and J. Ba, “Adam: A method for stochastic opt imization,”
+arXiv preprint arXiv:1412.6980 , 2014.
+[63] I. Loshchilov and F. Hutter, “Sgdr: Stochastic gradien t descent with
+warm restarts,” arXiv preprint arXiv:1608.03983 , 2016.

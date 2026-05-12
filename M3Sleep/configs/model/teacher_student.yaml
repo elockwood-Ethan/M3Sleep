@@ -1,0 +1,10 @@
+teacher_encoder_channels: 32
+teacher_feature_dim: 128
+teacher_fusion_heads: 4
+teacher_fusion_layers: 2
+teacher_dropout: 0.1
+
+student_base_channels: 32
+student_feature_dim: 128
+
+projection_dim: 128
